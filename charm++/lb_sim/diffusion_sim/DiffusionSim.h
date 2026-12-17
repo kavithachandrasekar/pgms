@@ -97,6 +97,7 @@ private:
     int acks;
     int max;
     std::unordered_map<int, double> cost_for_neighbor;
+    double minCommNeighborBytes;
     std::vector<int> sendToNeighbors; // Neighbors to which curr node has to send load.
     int *holds;
     std::vector<int> mstVisitedPes;
@@ -125,6 +126,7 @@ private:
     int centReceiveNode;
 
     void resetVarsMST();
+    bool isEligibleNeighbor(int nbor);
 
 public:
     DiffusionLB_SDAG_CODE

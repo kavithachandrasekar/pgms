@@ -14,17 +14,89 @@ from math import floor
 import statistics
 
 
+def min_span_1d(pts):
+  """Minimum arc length containing all pts on a circle of circumference 1.
+  Equivalent to 1 - largest_gap between consecutive sorted points (including wraparound gap)."""
+  if len(pts) <= 1:
+    return 0.0
+  s = sorted(pts)
+  gaps = [s[i+1] - s[i] for i in range(len(s) - 1)]
+  gaps.append(1.0 - s[-1] + s[0])  # wraparound gap
+  return 1.0 - max(gaps)
+
+
+def bounding_box_areas(pe_list, x, y):
+  """Compute bounding box area (dx * dy) for each PE using wraparound-aware extent."""
+  num_pes = max(pe_list) + 1
+  pe_xs = [[] for _ in range(num_pes)]
+  pe_ys = [[] for _ in range(num_pes)]
+  for i, pe in enumerate(pe_list):
+    pe_xs[pe].append(x[i])
+    pe_ys[pe].append(y[i])
+  areas = []
+  for pe in range(num_pes):
+    if len(pe_xs[pe]) < 2:
+      areas.append(0.0)
+    else:
+      dx = min_span_1d(pe_xs[pe])
+      dy = min_span_1d(pe_ys[pe])
+      areas.append(dx * dy)
+  return areas
+
+
+def render_on_ax(ax, xs, ys, pe_list, colors, highlight, three_d=False, zs=None):
+  """Render PE assignments on ax. Uses imshow for regular 2D grids, scatter otherwise."""
+  filtered = [(xs[i], ys[i], pe_list[i]) for i in range(len(xs)) if pe_list[i] in highlight]
+  if not filtered:
+    return
+  fx, fy, fpe = zip(*filtered)
+
+  if three_d and zs is not None:
+    fz = [zs[i] for i in range(len(xs)) if pe_list[i] in highlight]
+    ax.scatter(fx, fy, fz, c=[colors[pe] for pe in fpe], s=50)
+    return
+
+  # Try to render as a pixel-perfect grid using imshow
+  xs_r = [round(v, 8) for v in fx]
+  ys_r = [round(v, 8) for v in fy]
+  unique_x = sorted(set(xs_r))
+  unique_y = sorted(set(ys_r))
+
+  if len(unique_x) * len(unique_y) == len(fx):
+    x_idx = {v: i for i, v in enumerate(unique_x)}
+    y_idx = {v: i for i, v in enumerate(unique_y)}
+    img = np.zeros((len(unique_y), len(unique_x), 4))
+    for xi, yi, pe in zip(xs_r, ys_r, fpe):
+      img[y_idx[yi], x_idx[xi]] = colors[pe]
+    ax.imshow(img, origin='lower', aspect='auto',
+              extent=[min(unique_x), max(unique_x), min(unique_y), max(unique_y)],
+              interpolation='nearest')
+  else:
+    # Fallback: scatter with square markers, size scaled to grid density
+    n = len(fx)
+    fig = ax.get_figure()
+    ax_width_pts = fig.get_figwidth() / (2 if fig.get_figwidth() > 8 else 1) * 72 * 0.85
+    point_size = max(1, (ax_width_pts / max(len(unique_x), 1)) ** 2)
+    ax.scatter(fx, fy, c=[colors[pe] for pe in fpe], s=point_size, marker='s', linewidths=0)
+
+
 def plot_pes(data_old_pe, data_new_pe, positions, mode, highlight, three_d=True, show='both'):
   num_colors = max(data_old_pe) + 1
-  cmap = cm.get_cmap('tab20', num_colors) if num_colors <= 20 else cm.get_cmap('hsv', num_colors)
-  colors = [cmap(i) for i in range(num_colors)]
+  cmap = cm.get_cmap('tab20', num_colors) if num_colors <= 20 else cm.get_cmap('gist_ncar', num_colors)
+  colors = [cmap((i % 3) * (num_colors // 3) + i // 3) for i in range(num_colors)]
   
-  # make a scatter plot of objects at their x and y poitiion
   x = [pos[0] / max(max(pos[0] for pos in positions), .1) for pos in positions]
   y = [pos[1] / max(max(pos[1] for pos in positions), .1) for pos in positions]
   if three_d: z = [pos[2] / max(pos[2] for pos in positions) for pos in positions]
 
-  # Determine number of subplots based on show parameter
+  # Compute bounding box metrics
+  old_areas = bounding_box_areas(data_old_pe, x, y)
+  new_areas = bounding_box_areas(data_new_pe, x, y)
+  old_avg_bb = sum(old_areas) / len(old_areas)
+  old_max_bb = max(old_areas)
+  new_avg_bb = sum(new_areas) / len(new_areas)
+  new_max_bb = max(new_areas)
+
   num_plots = 2 if show == 'both' else 1
   figsize = (12, 6) if show == 'both' else (6, 6)
 
@@ -32,73 +104,26 @@ def plot_pes(data_old_pe, data_new_pe, positions, mode, highlight, three_d=True,
     fig, axs_temp = plt.subplots(1, num_plots, figsize=figsize, subplot_kw={'projection': '3d'})
   else:
     fig, axs_temp = plt.subplots(1, num_plots, figsize=figsize)
-  
-  # Make axs always a list for consistent indexing
+
   axs = [axs_temp] if num_plots == 1 else axs_temp
 
-  # Filter points to show only certain PE values (e.g., show only even PE values)
-
-  show_condition = lambda pe: pe in highlight # Change this condition as needed
-  
-  xmax = max(pos[0] for pos in positions)
-  ymax = max(max(pos[1] for pos in positions), .1)
-  if three_d: zmax = max(pos[2] for pos in positions)
-  xmin = min(pos[0] for pos in positions)
-  ymin = min(pos[1] for pos in positions)
-  if three_d: zmin = min(pos[2] for pos in positions)
-  
-  # Add padding to prevent clipping at edges
-  padding = 0.05
-  
-  # Set limits for all axes and hide tick labels
   for ax in axs:
-    ax.set_xlim([xmin/xmax - padding, 1 + padding])
-    ax.set_ylim([ymin/ymax - padding, 1 + padding])
-    if three_d: ax.set_zlim([zmin/zmax - padding, 1 + padding])
-    
-    # Hide axis tick labels
     ax.set_xticklabels([])
     ax.set_yticklabels([])
     if three_d: ax.set_zticklabels([])
 
-  # Filter old PE data
-  old_indices = [i for i, pe in enumerate(data_old_pe) if show_condition(pe)]
-  old_x_filtered = [x[i] for i in old_indices]
-  old_y_filtered = [y[i] for i in old_indices]
-  if three_d: old_z_filtered = [z[i] for i in old_indices]
-  old_colors_filtered = [colors[data_old_pe[i]] for i in old_indices]
-  
-  # Filter new PE data
-  new_indices = [i for i, pe in enumerate(data_new_pe) if show_condition(pe)]
-  new_x_filtered = [x[i] for i in new_indices]
-  new_y_filtered = [y[i] for i in new_indices]
-  if three_d: new_z_filtered = [z[i] for i in new_indices]
-  new_colors_filtered = [colors[data_new_pe[i]] for i in new_indices]
-  
-  point_size = 100
   if show in ['old', 'both']:
     idx = 0
-    if three_d:
-      axs[idx].scatter(old_x_filtered, old_y_filtered, old_z_filtered, c=old_colors_filtered, s=point_size)
-    else:
-      axs[idx].scatter(old_x_filtered, old_y_filtered, c=old_colors_filtered, s=point_size)
-    
-    # Add legend to old subplot
-    unique_pes = sorted(set(data_old_pe))
-    handles = [Patch(color=colors[pe], label=f'{mode} {pe}') for pe in unique_pes]
-    #axs[idx].legend(handles=handles)
-  
+    render_on_ax(axs[idx], x, y, data_old_pe, colors, highlight, three_d, z if three_d else None)
+    axs[idx].set_title(f'Before LB\nBB avg={old_avg_bb:.4f}  max={old_max_bb:.4f}', fontsize=10)
+
   if show in ['new', 'both']:
     idx = 1 if show == 'both' else 0
-    if three_d:
-      axs[idx].scatter(new_x_filtered, new_y_filtered, new_z_filtered, c=new_colors_filtered, s=point_size)
-    else:
-      axs[idx].scatter(new_x_filtered, new_y_filtered, c=new_colors_filtered, s=point_size)
-    
-    # Add legend to new subplot
-    unique_pes = sorted(set(data_new_pe))
-    # handles = [Patch(color=colors[pe], label=f'{mode} {pe}') for pe in unique_pes]
-    #axs[idx].legend(handles=handles)
+    render_on_ax(axs[idx], x, y, data_new_pe, colors, highlight, three_d, z if three_d else None)
+    axs[idx].set_title(f'After LB\nBB avg={new_avg_bb:.4f}  max={new_max_bb:.4f}', fontsize=10)
+
+  if show == 'old':
+    axs[0].set_title(f'Before LB\nBB avg={old_avg_bb:.4f}  max={old_max_bb:.4f}', fontsize=10)
 
   plt.tight_layout()
   plt.show()
@@ -131,7 +156,10 @@ def plot(json_file, mode = 'PE', highlight = None, three_d=True, show='both'):
   for obj in objects:
     data_old_pe.append(objects[obj]['oldpe'])
     data_new_pe.append(objects[obj]['newpe'])
-    positions.append((objects[obj]['position'][0], objects[obj]['position'][1], objects[obj]['position'][2]))
+    pos = objects[obj].get('position', [])
+    positions.append((pos[0] if len(pos) > 0 else 0.0,
+                      pos[1] if len(pos) > 1 else 0.0,
+                      pos[2] if len(pos) > 2 else 0.0))
     if (num_nodes == 1):
       old_nodes.append(0)
       new_nodes.append(0)
@@ -207,10 +235,9 @@ def plot(json_file, mode = 'PE', highlight = None, three_d=True, show='both'):
     print(f"  Total:    {internal_comm_new_mb + external_comm_new_mb:.5f} MB")
   
   
-
   
 # %%
-plot("../diffusion_sim/lbdump.json", 'PE', highlight=None, show='new')
+plot("../diffusion_sim/lbdump.json", 'PE', highlight=None, show='both')
 
 
 # %%

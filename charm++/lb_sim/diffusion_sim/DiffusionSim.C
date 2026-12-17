@@ -9,7 +9,6 @@
 
 #include "LBSimulation.h"
 
-
 /*readonly*/ CProxy_Main mainProxy;
 /*readonly*/ CProxy_NodeCache nodeCacheProxy;
 /*readonly*/ CProxy_DiffusionLB diffusion_array;
@@ -17,11 +16,7 @@
 /*readonly*/ int obj_imb_type;
 /*readonly*/ int max_iter;
 
-
-
 #define ITERATIONS 100
-
-
 
 void readInputStats(const char *input_filename, BaseLB::LDStats *statsData, int &stats_msg_count)
 {
@@ -30,23 +25,25 @@ void readInputStats(const char *input_filename, BaseLB::LDStats *statsData, int 
         CkAbort("Fatal Error> Cannot open LB Dump file %s!\n", input_filename);
 
     bool isJson = false;
-    const char* dot = strrchr(input_filename, '.');
-    if (dot != nullptr && strcmp(dot, ".json") == 0) {
+    const char *dot = strrchr(input_filename, '.');
+    if (dot != nullptr && strcmp(dot, ".json") == 0)
+    {
         isJson = true;
     }
 
-    if (!isJson) {
+    if (!isJson)
+    {
         // this only works if file was pupped via CentralLB
 
         const PUP::machineInfo &machInfo = PUP::machineInfo::current();
 
         PUP::fromDisk p(f);
-       p((char *)&machInfo, sizeof(machInfo));	// machine info
+        p((char *)&machInfo, sizeof(machInfo)); // machine info
 
-  p|_lb_args.lbversion();		// write version number
-  p|stats_msg_count;
+        p | _lb_args.lbversion(); // write version number
+        p | stats_msg_count;
 
-  statsData->pup(p);
+        statsData->pup(p);
     }
     else
     {
@@ -56,9 +53,10 @@ void readInputStats(const char *input_filename, BaseLB::LDStats *statsData, int 
     }
 }
 
-void Main::writeStatsToCSV(int iteration, const IterationStats& stats) {
-    fprintf(csv_file, "%d,%f,%f,%f,%f,%d\n", 
-            iteration, stats.max_load, stats.avg_load, 
+void Main::writeStatsToCSV(int iteration, const IterationStats &stats)
+{
+    fprintf(csv_file, "%d,%f,%f,%f,%f,%d\n",
+            iteration, stats.max_load, stats.avg_load,
             stats.internal_mb, stats.external_mb, stats.num_migrations);
     fflush(csv_file);
 }
@@ -92,18 +90,19 @@ Main::Main(CkArgMsg *m)
     printf("size of comm data: %lu\n", globalStatsData->commData.size());
     globalStatsData->deleteCommHash();
     globalStatsData->makeCommHash();
-    
+
     // Determine number of PEs from from_proc vector
     numNodes = 0;
-    for (int i = 0; i < globalStatsData->from_proc.size(); i++) {
-        if (globalStatsData->from_proc[i] + 1 > numNodes) {
+    for (int i = 0; i < globalStatsData->from_proc.size(); i++)
+    {
+        if (globalStatsData->from_proc[i] + 1 > numNodes)
+        {
             numNodes = globalStatsData->from_proc[i] + 1;
         }
     }
 
     // load_setconst(globalStatsData);
 
-   
     CkPrintf("Global stats from %s parsed by Main: %d nodes and %d migratable objects \n", input_filename.c_str(), numNodes, globalStatsData->n_migrateobjs);
 
     nodeCacheProxy = CProxy_NodeCache::ckNew();
@@ -111,13 +110,15 @@ Main::Main(CkArgMsg *m)
     curr_iter = 0;
     max_iter = 1;
 
-    if (m->argc > 4) {
+    if (m->argc > 4)
+    {
         max_iter = atoi(m->argv[4]);
     }
 
     // Open CSV file for statistics
     csv_file = fopen("diffusion_stats.csv", "w");
-    if (csv_file == NULL) {
+    if (csv_file == NULL)
+    {
         CkPrintf("Error: Could not open diffusion_stats.csv for writing\n");
         CkExit();
     }
@@ -168,7 +169,8 @@ void Main::collectMaxLoadFinal(double load)
     done();
 }
 
-void Main::finalStats(double *comm, int n) {
+void Main::finalStats(double *comm, int n)
+{
     double internalBytes = comm[0];
     double externalBytes = comm[1];
     double loadSum = comm[2];
@@ -178,11 +180,10 @@ void Main::finalStats(double *comm, int n) {
     statsAfter.internal = internalBytes;
     statsAfter.external = externalBytes;
     statsAfter.avgload = loadSum / numNodes;
-    statsAfter.numMigrations = numMigrations; 
+    statsAfter.numMigrations = numMigrations;
 
     diffusion_array.reportMaxLoad(true);
 }
-
 
 void Main::checkStats(double *comm, int n)
 {
@@ -225,7 +226,8 @@ void Main::done()
 {
     curr_iter++;
 
-    if (curr_iter == max_iter) {
+    if (curr_iter == max_iter)
+    {
         fclose(csv_file);
         CkPrintf("Statistics written to diffusion_stats.csv\n");
         CkExit();
@@ -246,7 +248,7 @@ NodeCache::NodeCache()
 
     CkPrintf("Global stats from %s parsed by NodeCache: %d nodes and %d migratable objects \n", input_filename.c_str(), numNodes, globalStatsData->n_migrateobjs);
 
-    //load_setconst(globalStatsData);
+    // load_setconst(globalStatsData);
 
     contribute(CkCallback(CkReductionTarget(Main, init), mainProxy));
 
@@ -256,8 +258,8 @@ NodeCache::NodeCache()
 DiffusionLB::~DiffusionLB()
 {
 #if CMK_LBDB_ON
-  delete nodeStats;
-  delete[] gain_val;
+    delete nodeStats;
+    delete[] gain_val;
 #endif
 }
 
@@ -270,7 +272,6 @@ void DiffusionLB::setupLocalStats(BaseLB::LDStats *statsData, bool before)
     nodeStats->from_proc.clear();
     nodeStats->to_proc.clear();
     nodeStats->commData.clear();
-
 
     // get relevant object stats
     int nmigratable = 0;
@@ -308,7 +309,7 @@ void DiffusionLB::setupLocalStats(BaseLB::LDStats *statsData, bool before)
 
     for (int nobj = 0; nobj < nodeStats->objData.size(); nobj++)
     {
-        LDObjData& oData = nodeStats->objData[nobj];
+        LDObjData &oData = nodeStats->objData[nobj];
         objs[nobj] = CkVertex(nobj, oData.wallTime, nodeStats->objData[nobj].migratable,
                               before ? nodeStats->from_proc[nobj] : nodeStats->to_proc[nobj]);
     }
@@ -324,7 +325,6 @@ void DiffusionLB::setupLocalStats(BaseLB::LDStats *statsData, bool before)
             LDObjKey to = commData.receiver.get_destObj();
             int fromobj = globalStats->getHash(from); // this replaces the simulator get_obj_idx
             int toobj = globalStats->getHash(to);
-
 
             if (fromobj == -1)
                 continue;
@@ -355,7 +355,7 @@ void computeCommBytes(BaseLB::LDStats *statsData, double &internal, double &exte
             if (fromobj == -1)
                 CkAbort("Fatal Error> Cannot find fromobj which I should own! Doing edge %d\n", edge);
 
-            int fromNode = statsData->from_proc[fromobj] ;
+            int fromNode = statsData->from_proc[fromobj];
 
             int toNode = -1;
             if (toobj != -1)
@@ -380,9 +380,10 @@ void computeLoad(BaseLB::LDStats *statsData, double &load, bool before, int this
         LDObjData &oData = statsData->objData[obj];
         int pe = before ? statsData->from_proc[obj] : statsData->to_proc[obj];
 
-    if (thispe != -1 && pe != thispe) {
+        if (thispe != -1 && pe != thispe)
+        {
             CkPrintf("Fatal Error> computeLoad called on PE %d but object %d is on PE %d\n", thispe, obj, pe);
-CkExit();
+            CkExit();
         }
 
         // this is the local object
@@ -418,11 +419,11 @@ DiffusionLB::DiffusionLB()
     setupLocalStats(nodeStats, true);
 }
 
-void DiffusionLB::startRound() {
+void DiffusionLB::startRound()
+{
 
     auto obj_imb = getImbalanceFunction(obj_imb_type);
     obj_imb(nodeStats);
-    
 
     double internalBytes = 0.0;
     double externalBytes = 0.0;
@@ -455,12 +456,12 @@ void DiffusionLB::startRound() {
     if (myNodeId == 0)
     {
         fullStats = new BaseLB::LDStats(CkNumPes());
-        
-     }
-     
-     pe_load.resize(nodeSize);
+    }
 
-    if (iter == 0) {
+    pe_load.resize(nodeSize);
+
+    if (iter == 0)
+    {
         CkCallback cs(CkReductionTarget(Main, checkStats), mainProxy);
         double comm[3];
         comm[0] = (double)internalBytes;
@@ -476,30 +477,33 @@ void DiffusionLB::startRound() {
 void DiffusionLB::WithinNodeLB()
 {
     if (thisIndex == 0)
-    if (_lb_args.debug()) CkPrintf("--------STARTING WITHIN NODE LB--------\n");
+        if (_lb_args.debug())
+            CkPrintf("--------STARTING WITHIN NODE LB--------\n");
 
-    if(nodeSize==1) {
-
-      if (_lb_args.debug() && thisIndex == 0) CkPrintf("Node size = 1, no within-node lb\n");
-
-    if (thisIndex == 0)
+    if (nodeSize == 1)
     {
-      if (step() == LBSimulation::dumpStep)
-      {
-        CkCallback cb(CkIndex_DiffusionLB::ProcessFinalStats(), thisProxy);
-         CkStartQD(cb);
-      }
-      else
-      {
-        CkCallback cb(CkIndex_DiffusionLB::ProcessMigrations(), thisProxy);
-        CkStartQD(cb);
-      }
-    }
-   
-  } else {
-    CkAbort("nodesize should always be 1 in simulator");
-  }
 
+        if (_lb_args.debug() && thisIndex == 0)
+            CkPrintf("Node size = 1, no within-node lb\n");
+
+        if (thisIndex == 0)
+        {
+            if (step() == LBSimulation::dumpStep)
+            {
+                CkCallback cb(CkIndex_DiffusionLB::ProcessFinalStats(), thisProxy);
+                CkStartQD(cb);
+            }
+            else
+            {
+                CkCallback cb(CkIndex_DiffusionLB::ProcessMigrations(), thisProxy);
+                CkStartQD(cb);
+            }
+        }
+    }
+    else
+    {
+        CkAbort("nodesize should always be 1 in simulator");
+    }
 }
 
 void DiffusionLB::pairedSort(int *A, std::vector<double> B)
@@ -521,7 +525,7 @@ void DiffusionLB::pairedSort(int *A, std::vector<double> B)
     }
 }
 
-int DiffusionLB::GetRank(int& obj_id)
+int DiffusionLB::GetRank(int &obj_id)
 {
     return 0;
 }
@@ -530,22 +534,24 @@ void DiffusionLB::LoadReceived(int objId, int destpe)
 {
 }
 
-int DiffusionLB::step() {
+int DiffusionLB::step()
+{
     return iter;
 }
 
+void NodeCache::updateGlobalStatsData(BaseLB::LDStats *nodeStats, int thisIndex, bool final)
+{
 
-void NodeCache::updateGlobalStatsData(BaseLB::LDStats *nodeStats, int thisIndex, bool final) {
-    
     nReceived++;
 
-    if (nReceived == 1) {
+    if (nReceived == 1)
+    {
         globalStatsData->commData.clear();
         globalStatsData->objData.clear();
         globalStatsData->from_proc.clear();
         globalStatsData->to_proc.clear();
         globalStatsData->objData.clear();
-        
+
         globalStatsData->n_migrateobjs = 0;
     }
 
@@ -557,29 +563,29 @@ void NodeCache::updateGlobalStatsData(BaseLB::LDStats *nodeStats, int thisIndex,
                                     nodeStats->objData.begin(),
                                     nodeStats->objData.end());
     globalStatsData->from_proc.insert(globalStatsData->from_proc.end(),
-                                     nodeStats->from_proc.begin(),
-                                     nodeStats->from_proc.end());
+                                      nodeStats->from_proc.begin(),
+                                      nodeStats->from_proc.end());
     globalStatsData->to_proc.insert(globalStatsData->to_proc.end(),
-                                   nodeStats->to_proc.begin(),
-                                   nodeStats->to_proc.end());   
+                                    nodeStats->to_proc.begin(),
+                                    nodeStats->to_proc.end());
     globalStatsData->n_migrateobjs += nodeStats->n_migrateobjs;
-
 
     globalStatsData->deleteCommHash();
     globalStatsData->makeCommHash();
 
-
-
-    if (nReceived == numNodes) {
+    if (nReceived == numNodes)
+    {
         double load = 0.0;
-        for (int i = 0; i < globalStatsData->objData.size(); i++) {
+        for (int i = 0; i < globalStatsData->objData.size(); i++)
+        {
             load += globalStatsData->objData[i].wallTime;
-            if (globalStatsData->from_proc[i] < 0 || globalStatsData->from_proc[i] >= numNodes) {
+            if (globalStatsData->from_proc[i] < 0 || globalStatsData->from_proc[i] >= numNodes)
+            {
                 CkPrintf("Fatal Error> from_proc %d out of range on obj %d\n", globalStatsData->from_proc[i], i);
                 CkAbort("Aborting\n");
-
             }
-            if (globalStatsData->to_proc[i] < 0 || globalStatsData->to_proc[i] >= numNodes) {
+            if (globalStatsData->to_proc[i] < 0 || globalStatsData->to_proc[i] >= numNodes)
+            {
                 globalStatsData->to_proc[i] = globalStatsData->from_proc[i];
             }
         }
@@ -587,12 +593,12 @@ void NodeCache::updateGlobalStatsData(BaseLB::LDStats *nodeStats, int thisIndex,
         nReceived = 0;
         diffusion_array.RebuildStats();
 
-        if (final) {
+        if (final)
+        {
             // Write final stats to JSON (outputs to lbdump.json)
             CkPrintf("Writing final load balancing results to lbdump.json\n");
             write_to_json(globalStatsData);
         }
-        
     }
 }
 
@@ -602,19 +608,19 @@ void DiffusionLB::ProcessMigrations()
 
     bool is_final = (iter == max_iter);
     myNodeCache->updateGlobalStatsData(nodeStats, thisIndex, is_final);
-
 }
 
-void DiffusionLB::RebuildStats() {
-    
+void DiffusionLB::RebuildStats()
+{
+
     setupLocalStats(nodeStats, false);
 
     double internalBytes = 0.0;
     double externalBytes = 0.0;
-   computeCommBytes(nodeStats, internalBytes, externalBytes, false);
-   computeLoad(nodeStats, my_loadAfterTransfer, false, thisIndex);
+    computeCommBytes(nodeStats, internalBytes, externalBytes, false);
+    computeLoad(nodeStats, my_loadAfterTransfer, false, thisIndex);
 
-   CkCallback cs(CkReductionTarget(Main, finalStats), mainProxy);
+    CkCallback cs(CkReductionTarget(Main, finalStats), mainProxy);
     double comm[4];
     comm[0] = (double)internalBytes;
     comm[1] = (double)externalBytes;
@@ -623,7 +629,6 @@ void DiffusionLB::RebuildStats() {
     contribute(sizeof(double) * 4, comm, CkReduction::sum_double, cs);
 
     my_load = my_loadAfterTransfer;
-
 }
 
 #include "DiffusionSim.def.h"
